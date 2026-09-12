@@ -1427,7 +1427,10 @@ def test_g6_gate_still_checks_motion_parity() -> None:
         "G6 no longer joins outputs[].caption_animation against "
         "reel_plan.animation_preset"
     )
-    assert "caption_degraded" in g6, (
+    # Scoped to the parity bullet's own wording: a bare `"caption_degraded" in g6`
+    # is satisfied by the separate degraded-reel bullet above, so deleting this
+    # clause was a one-line diff the assertion let through (mutant M4).
+    assert "or caption_degraded is true" in g6, (
         "G6 no longer excuses a mismatch through the caption_degraded escape "
         "hatch — a degraded SRT-fallback render would fail the gate for a "
         "reason the pipeline itself already explains"
