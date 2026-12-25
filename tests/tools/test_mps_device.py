@@ -12,6 +12,21 @@ import types
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def fake_torchvision(monkeypatch):
+    """Keep the real torchvision from importing against a mocked torch.
+
+    Its CUDA version check raises on a MagicMock once an earlier test file has
+    loaded the real torch.
+    """
+    for name in (
+        "torchvision",
+        "torchvision.transforms",
+        "torchvision.transforms.functional_tensor",
+    ):
+        monkeypatch.setitem(sys.modules, name, MagicMock())
+
+
 @pytest.fixture()
 def mock_torch():
     """Inject a fake torch module into sys.modules for the duration of a test."""
