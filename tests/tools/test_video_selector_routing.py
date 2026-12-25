@@ -346,7 +346,7 @@ def _probe_providers() -> list[_StubTool]:
     return [
         _StubTool("seedance_video", "seedance", cost=1.52),
         _StubTool("kling_video", "kling", cost=0.63),
-        _StubTool("gemini_omni_video", "gemini_omni", cost=0.50),
+        _StubTool("gemini_omni_video", "gemini_omni", cost=1.01),
     ]
 
 
@@ -372,7 +372,8 @@ def test_live_probe_prices_are_pinned():
 
     five_seconds = {"prompt": "gym b-roll", "duration": "5"}
     assert KlingVideo().estimate_cost(five_seconds) == pytest.approx(0.63)
-    assert GeminiOmniVideo().estimate_cost(five_seconds) == pytest.approx(0.50)
+    # Billed on what the model emits, not on the hint: always the 10 s ceiling.
+    assert GeminiOmniVideo().estimate_cost(five_seconds) == pytest.approx(1.013615)
     assert SeedanceVideo().estimate_cost(five_seconds) == pytest.approx(1.52)
 
 
@@ -388,7 +389,7 @@ def test_pinned_estimates_price_the_pinned_provider(probe_selector):
     ) == pytest.approx(0.63)
     assert probe_selector.estimate_cost(
         {"prompt": "x", "allowed_providers": ["gemini_omni"]}
-    ) == pytest.approx(0.50)
+    ) == pytest.approx(1.01)
 
 
 @pytest.mark.parametrize("pin", [["fal"], ["typo_provider"]])
@@ -880,3 +881,48 @@ def test_unpriced_quote_on_the_same_route_is_not_a_divergence(rankings):
     result = sel.execute({"prompt": "x"})
 
     assert "estimate_divergence" not in result.data
+
+
+# ---------------------------------------------------------------------------
+# A first frame without an operation means image_to_video (otherwise an
+# image-only provider is filtered out: "No video generation provider available")
+# ---------------------------------------------------------------------------
+
+def _i2v_only(name: str = "i2v_only_video") -> _StubTool:
+    tool = _StubTool(name, "i2v_only", supports_image_to_video=True)
+    tool.supports["text_to_video"] = False
+    tool.input_schema = {"properties": {"prompt": {}, "reference_image_path": {}}}
+    return tool
+
+
+@pytest.mark.parametrize("key", ["reference_image_path", "reference_image_url", "image_url"])
+def test_single_image_without_operation_routes_as_image_to_video(rankings, key, monkeypatch):
+    monkeypatch.setattr("tools.video._shared.upload_image_fal", lambda *a, **k: "https://u/x.png")
+    local = _i2v_only()
+    rankings.append(_ScoreStub(local.name, local.provider, 0.9))
+    selector = VideoSelector()
+    selector._providers = lambda: [local]  # type: ignore[assignment]
+
+    result = selector.execute({"prompt": "she turns", key: "frame.png"})
+
+    assert result.success, result.error
+    assert local.last_execute_inputs["operation"] == "image_to_video"
+    assert "image_selector" not in selector.fallback_tools_for({"prompt": "x", key: "frame.png"})
+
+
+def test_explicit_operation_is_never_overridden(rankings):
+    local = _i2v_only()
+    rankings.append(_ScoreStub(local.name, local.provider, 0.9))
+    selector = VideoSelector()
+    selector._providers = lambda: [local]  # type: ignore[assignment]
+
+    result = selector.execute(
+        {"prompt": "x", "operation": "reference_to_video", "reference_image_path": "a.png"}
+    )
+
+    assert result.success, result.error
+    assert local.last_execute_inputs["operation"] == "reference_to_video"
+
+
+def test_no_image_keeps_text_to_video():
+    assert "image_selector" in VideoSelector().fallback_tools_for({"prompt": "x"})

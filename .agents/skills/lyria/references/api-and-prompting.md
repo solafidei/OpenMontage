@@ -1,6 +1,6 @@
-# Lyria 3 API and Prompting Reference
+# Lyria API and Prompting Reference
 
-Last verified: 2026-09-08.
+Model, pricing, and adapter guidance verified and updated by andromia3: 2026-10-10. Distributed under the repository's AGPL-3.0 license. Recheck provider limits and pricing before generation.
 
 ## Provider Families
 
@@ -13,24 +13,16 @@ Last verified: 2026-09-08.
 - Duration: always 30 seconds
 - Gemini Developer API price: $0.04 per request; no free tier
 
-### Lyria 3 Pro
-
-- Model: `lyria-3-pro-preview` — previous-generation model (models page badge: Preview); the deprecations page names `lyria-3.5` as its recommended replacement, no shutdown date announced
-- Best for: full songs, vocals, verses, choruses, bridges, longer scores
-- Input: text or up to 10 images through the underlying API
-- Output: MP3 by default; the underlying Pro API can request audio/WAV response format
-- Duration: prompt-influenced, a couple of minutes; not an exact media contract
-- Gemini Developer API price: $0.08 per request; no free tier
-
 ### Lyria 3.5
 
 - Model: `lyria-3.5`
-- Status: public preview since 2026-09-03; the models page badges it Stable and calls it the flagship music model, and the deprecations page names it the recommended replacement for `lyria-3-pro-preview` (the `lyria-3-clip-preview` row has no recommended replacement)
-- Best for: full-length songs (a couple of minutes, duration influenced by the prompt), vocals and lyrics by default or instrumental on request
-- Input: text or up to 10 images; single-turn (iterative editing or refining a generated clip is not supported)
-- Output: MP3 by default, or WAV by setting `response_format`
-- Gemini Developer API price: $0.08 per song; no free tier
-- Same Interactions API shape (`client.interactions.create()`) as Lyria 3 Pro; see "The OpenMontage adapter currently" below for the model `google_music` sends
+- Best for: full songs, vocals, verses, choruses, bridges, longer scores
+- Input: text or up to 10 images through the underlying API
+- Output: MP3 by default; the underlying Lyria 3.5 API can request audio/WAV response format
+- Duration: prompt-influenced full-length songs; not an exact media contract
+- Gemini Developer API price: $0.08 per request; no free tier
+
+`lyria-3-pro-preview` remains an explicit legacy option in the adapter. Google's pricing page labels Lyria 3 Clip and Pro as legacy models; verify availability and choose the model explicitly rather than silently substituting one.
 
 ### Lyria RealTime
 
@@ -62,9 +54,11 @@ The OpenMontage adapter currently:
 
 - sends a list containing one text block and optionally one image block;
 - appends `[Target Duration: N seconds]` to the text;
-- calls `client.interactions.create()` with `lyria-3.5` (the recommended replacement for `lyria-3-pro-preview`; same $0.08 per song, same single-turn Interactions call);
+- calls `client.interactions.create()` with the selected `model`, defaulting to `lyria-3.5`; accepts legacy `lyria-3-pro-preview` explicitly;
 - extracts audio through `output_audio`, then legacy outputs, then step traversal;
-- writes MP3 and reports the requested duration without probing the result.
+- writes MP3 and reports the requested duration without probing the result;
+- validates requested duration against 5–184 seconds; these bounds do not prove the generated file's duration;
+- estimates a flat $0.08 per song for either model.
 
 ## Prompt Template: Video Underscore
 
@@ -88,7 +82,7 @@ spoken samples, lyrical fragments, or recognizable quotations.
 Avoid: [unwanted instruments, clichés, oversized hits, abrupt fade].
 ```
 
-Use timestamps as structural instructions, not as proof that Pro will return an exact-length file.
+Use timestamps as structural instructions, not as proof that a full-song model will return an exact-length file.
 
 ## Prompt Template: Song With Custom Lyrics
 
@@ -169,11 +163,11 @@ The underlying API accepts up to 10 base64-encoded images with MIME types. Promp
 ## Limitations And Safety
 
 - Generation is stochastic; identical prompts can differ.
-- Lyria 3 is single-turn; generated tracks cannot currently be refined through a multi-turn edit chain.
+- The single-turn generation workflow does not establish an audio edit chain; do not assume a returned track can be refined without a separately supported editing path.
 - Safety filters may reject artist-voice imitation, copyrighted lyrics, or other restricted content.
 - All generated audio contains an imperceptible SynthID watermark.
 - Preview models and rate limits can change before stable release.
-- Official pages currently disagree between 44.1 kHz and 48 kHz descriptions. Probe every returned file and record the observed value.
+- The current Gemini music guide describes 44.1 kHz stereo output. Probe every returned file and record the observed value rather than assuming metadata from the prompt or adapter.
 
 ## Failure Triage
 

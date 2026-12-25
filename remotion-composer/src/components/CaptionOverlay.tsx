@@ -1,3 +1,4 @@
+import React, { Fragment } from "react";
 import {
   AbsoluteFill,
   Sequence,
@@ -111,9 +112,9 @@ interface PresetStyle {
   // Inter-word gap as a fraction of fontSize. `wordSeparator` alone does not
   // survive: each word is an inline-block with `white-space: nowrap`, and CSS
   // drops a trailing space at the end of such a box, so the separator renders
-  // as nothing. Verified in a real 1080x1920 render — the shipped default is
-  // affected too, but it is left alone deliberately (see the issue) so that
-  // existing callers keep rendering byte-identically. New presets opt in.
+  // as nothing. Verified in a real 1080x1920 render. With no gap ratio the
+  // separator is rendered outside the box instead (upstream #571/#613); a
+  // preset that sets one uses this margin and keeps the separator inside.
   wordGapRatio: number;
   safeZone: CaptionSafeZone | null;
 }
@@ -174,7 +175,37 @@ type CaptionOverlayProps = {
   animation?: CaptionAnimation;
   // Overrides the preset's safe zone. Applies to either preset.
   safeZone?: CaptionSafeZone;
+  // Base text direction. "auto" (default) picks RTL when most words of the
+  // captions are Arabic/Hebrew/Persian/Urdu. Each word is an
+  // inline-block, which the bidi algorithm treats as a neutral object, so
+  // without an explicit direction RTL words are laid out left-to-right and
+  // the sentence reads backwards.
+  direction?: "ltr" | "rtl" | "auto";
+  // Distance from the bottom edge in px. Vertical shorts want captions
+  // well above the platform UI (e.g. ~35% of frame height).
+  // Given explicitly it wins over any safe zone; omitted, the safe zone or 80px applies.
+  bottomOffset?: number;
+  // Optional CSS merged over the defaults (box, text, every word, words not yet spoken) + active-word pop.
+  boxStyle?: React.CSSProperties; textStyle?: React.CSSProperties;
+  wordStyle?: React.CSSProperties; inactiveWordStyle?: React.CSSProperties;
+  wordPop?: { scale: number; damping?: number; stiffness?: number };
 };
+export type CaptionProps = Partial<CaptionOverlayProps>; // for compositions to forward
+
+const RTL_CHAR = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+const LTR_CHAR = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/;
+
+function detectDirection(words: WordCaption[]): "ltr" | "rtl" {
+  // Count words, not first letter: Arabic captions often open with a Latin
+  // brand name ("OpenMontage يحوّل ...") and must still read right-to-left.
+  let rtl = 0;
+  let ltr = 0;
+  for (const w of words) {
+    if (RTL_CHAR.test(w.word)) rtl++;
+    else if (LTR_CHAR.test(w.word)) ltr++;
+  }
+  return rtl > ltr ? "rtl" : "ltr";
+}
 
 interface CaptionPage {
   words: WordCaption[];
@@ -213,7 +244,10 @@ const PageRenderer: React.FC<{
   style: PresetStyle;
   safeZone: CaptionSafeZone | null;
   animateEntrance: boolean;
-}> = ({ page, fontSize, color, highlightColor, backgroundColor, fontFamily, wordSeparator, style, safeZone, animateEntrance }) => {
+  direction: "ltr" | "rtl";
+  bottomOffset?: number;
+  look: CaptionProps;
+}> = ({ page, fontSize, color, highlightColor, backgroundColor, fontFamily, wordSeparator, style, safeZone, animateEntrance, direction, bottomOffset, look }) => {
   const frame = useCurrentFrame();
   const { fps, height } = useVideoConfig();
 
@@ -231,13 +265,15 @@ const PageRenderer: React.FC<{
       style={{
         justifyContent: "flex-end",
         alignItems: "center",
-        paddingBottom: safeZone
+        paddingBottom: bottomOffset ?? (safeZone
           ? Math.round(height * safeZone.bottom)
-          : LEGACY_PADDING_BOTTOM,
+          : LEGACY_PADDING_BOTTOM),
       }}
     >
       <div
+        dir={direction}
         style={{
+          direction,
           // Both keys are OMITTED under "none" rather than written as identity
           // values: a bare transform still promotes the div to its own layer
           // and shifts rasterization, which is the same reason the per-word
@@ -257,6 +293,7 @@ const PageRenderer: React.FC<{
             ? `${Math.round((1 - 2 * safeZone.sides) * 100)}%`
             : "80%",
           textAlign: "center",
+          ...look.boxStyle,
         }}
       >
         <span
@@ -267,6 +304,7 @@ const PageRenderer: React.FC<{
             lineHeight: 1.4,
             whiteSpace: "pre-wrap",
             ...(style.uppercase ? { textTransform: "uppercase" as const } : {}),
+            ...look.textStyle,
           }}
         >
           {page.words.map((w, i) => {
@@ -277,43 +315,57 @@ const PageRenderer: React.FC<{
             const wordFrame =
               frame - Math.round(((w.startMs - page.startMs) / 1000) * fps);
             const pop = style.popScale ? popPulse(wordFrame) : 0;
+            const callerPop = isActive && look.wordPop ? spring({ frame: Math.max(0, Math.round(((currentMs - w.startMs) / 1000) * fps)),
+              fps, config: { damping: look.wordPop.damping ?? 12, stiffness: look.wordPop.stiffness ?? 220 } }) : undefined;
+            const separator = i < page.words.length - 1 ? wordSeparator : "";
             return (
-              <span
-                key={`${w.startMs}-${i}`}
-                style={{
-                  // Keep each word unbroken so lines wrap only at word
-                  // boundaries. For space-delimited text this matches the
-                  // previous behavior; for CJK it prevents mid-word breaks.
-                  display: "inline-block",
-                  whiteSpace: "nowrap",
-                  color: isActive ? highlightColor : isPast ? color : `${color}99`,
-                  transition: "none", // CSS transitions forbidden in Remotion
-                  textShadow: isActive
-                    ? `0 0 20px ${highlightColor}66, 0 2px 4px rgba(0,0,0,0.5)`
-                    : "0 2px 4px rgba(0,0,0,0.5)",
-                  // Only emitted under a popping preset — a bare scale(1) still
-                  // promotes the span to its own layer and shifts rasterization.
-                  ...(style.popScale
-                    ? { transform: `scale(${1 + style.popScale * pop})` }
-                    : {}),
-                  // Not applied after the last word, and not at all when the
-                  // caller cleared wordSeparator for CJK.
-                  ...(style.wordGapRatio && wordSeparator && i < page.words.length - 1
-                    ? { marginRight: fontSize * style.wordGapRatio }
-                    : {}),
-                  ...(style.strokeRatio
-                    ? {
-                        WebkitTextStrokeWidth: `${fontSize * style.strokeRatio}px`,
-                        WebkitTextStrokeColor: "#000",
-                        // Without this the stroke is centred on the glyph edge
-                        // and eats half the letterform at these widths.
-                        paintOrder: "stroke fill",
-                      }
-                    : {}),
-                }}
-              >
-                {w.word}{i < page.words.length - 1 ? wordSeparator : ""}
-              </span>
+              <Fragment key={`${w.startMs}-${i}`}>
+                <span
+                  style={{
+                    // Keep each word unbroken so lines wrap only at word
+                    // boundaries. For space-delimited text this matches the
+                    // previous behavior; for CJK it prevents mid-word breaks.
+                    display: "inline-block",
+                    whiteSpace: "nowrap",
+                    color: isActive ? highlightColor : isPast ? color : `${color}99`,
+                    transition: "none", // CSS transitions forbidden in Remotion
+                    textShadow: isActive
+                      ? `0 0 20px ${highlightColor}66, 0 2px 4px rgba(0,0,0,0.5)`
+                      : "0 2px 4px rgba(0,0,0,0.5)",
+                    // Only emitted under a popping preset — a bare scale(1) still
+                    // promotes the span to its own layer and shifts rasterization.
+                    ...(style.popScale
+                      ? { transform: `scale(${1 + style.popScale * pop})` }
+                      : {}),
+                    // Not applied after the last word, and not at all when the
+                    // caller cleared wordSeparator for CJK.
+                    ...(style.wordGapRatio && wordSeparator && i < page.words.length - 1
+                      ? { marginRight: fontSize * style.wordGapRatio }
+                      : {}),
+                    ...(style.strokeRatio
+                      ? {
+                          WebkitTextStrokeWidth: `${fontSize * style.strokeRatio}px`,
+                          WebkitTextStrokeColor: "#000",
+                          // Without this the stroke is centred on the glyph edge
+                          // and eats half the letterform at these widths.
+                          paintOrder: "stroke fill",
+                        }
+                      : {}),
+                    // Caller styles last, so captionProps can override a preset.
+                    ...look.wordStyle,
+                    ...(!isActive && !isPast ? look.inactiveWordStyle : {}),
+                    ...(callerPop !== undefined
+                      ? { transform: `scale(${1 + (look.wordPop!.scale - 1) * callerPop})` }
+                      : {}),
+                  }}
+                >
+                  {w.word}{style.wordGapRatio ? separator : ""}
+                </span>
+                {/* Outside the inline-block, where CSS does not drop a trailing
+                    space. A preset with its own margin keeps it inside, or the
+                    two gaps would add up. */}
+                {style.wordGapRatio ? "" : separator}
+              </Fragment>
             );
           })}
         </span>
@@ -334,6 +386,9 @@ export const CaptionOverlay: React.FC<CaptionOverlayProps> = ({
   preset = "default",
   animation,
   safeZone,
+  direction = "auto",
+  bottomOffset,
+  ...look
 }) => {
   const { fps } = useVideoConfig();
   const pages = buildPages(words, wordsPerPage);
@@ -342,12 +397,14 @@ export const CaptionOverlay: React.FC<CaptionOverlayProps> = ({
     animateEntrance,
     safeZone: resolvedSafeZone,
   } = resolveCaptionStyle(preset, animation, safeZone);
+  const resolvedDirection =
+    direction === "auto" ? detectDirection(words) : direction;
 
   return (
     <AbsoluteFill>
       {pages.map((page, i) => {
         const fromFrame = Math.round((page.startMs / 1000) * fps);
-        const nextStart = pages[i + 1]?.startMs ?? page.endMs + 500;
+        const nextStart = Math.min(pages[i + 1]?.startMs ?? Infinity, page.endMs + 700);
         const duration = Math.max(
           1,
           Math.round(((nextStart - page.startMs) / 1000) * fps)
@@ -366,6 +423,9 @@ export const CaptionOverlay: React.FC<CaptionOverlayProps> = ({
               style={style}
               safeZone={resolvedSafeZone}
               animateEntrance={animateEntrance}
+              direction={resolvedDirection}
+              bottomOffset={bottomOffset}
+              look={look}
             />
           </Sequence>
         );

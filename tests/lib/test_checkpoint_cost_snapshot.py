@@ -390,3 +390,44 @@ def test_legacy_project_resumes_end_to_end(tmp_path) -> None:
         read_checkpoint(tmp_path, "run", "research")["cost_snapshot"]
         == LEGACY_COST_SNAPSHOT
     )
+
+
+# --- upstream: malformed snapshots fail the write ---
+
+def _project(tmp_path):
+    init_project("cost-probe", title="Cost Probe", pipeline_type="cinematic", pipeline_dir=tmp_path)
+    return tmp_path
+
+
+def test_unknown_cost_keys_are_rejected(tmp_path) -> None:
+    root = _project(tmp_path)
+    with pytest.raises(CheckpointValidationError):
+        write_checkpoint(
+            root, "cost-probe", "research", "in_progress", {},
+            pipeline_type="cinematic",
+            cost_snapshot={"spent_usd": 0.60, "budget_usd": 0.60},
+        )
+
+
+def test_snapshot_without_total_spent_is_rejected(tmp_path) -> None:
+    root = _project(tmp_path)
+    with pytest.raises(CheckpointValidationError):
+        write_checkpoint(
+            root, "cost-probe", "research", "in_progress", {},
+            pipeline_type="cinematic",
+            cost_snapshot={"budget_remaining_usd": 1.40},
+        )
+
+
+def test_cost_tracker_shape_is_accepted(tmp_path) -> None:
+    root = _project(tmp_path)
+    path = write_checkpoint(
+        root, "cost-probe", "research", "in_progress", {},
+        pipeline_type="cinematic",
+        cost_snapshot={
+            "total_spent_usd": 0.60,
+            "total_reserved_usd": 0.0,
+            "budget_remaining_usd": 1.40,
+        },
+    )
+    assert path.exists()

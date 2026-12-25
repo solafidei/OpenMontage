@@ -177,6 +177,7 @@ stages:
       - threejs_asset_catalog
       - atlas_3d
       - fal_3d
+      - meshy_3d
       - blender_world
       - pixabay_music
       - freesound_music
@@ -190,6 +191,7 @@ stages:
       - threejs_asset_catalog
       - atlas_3d
       - fal_3d
+      - meshy_3d
       - blender_world
       - pixabay_music
       - freesound_music
@@ -246,6 +248,7 @@ stages:
       - video_trimmer
       - color_grade
       - audio_enhance
+      - bgm_montage_lite
     tools_available:
       - video_compose
       - hyperframes_compose
@@ -254,6 +257,7 @@ stages:
       - video_trimmer
       - color_grade
       - audio_enhance
+      - bgm_montage_lite
     checkpoint_required: true
     human_approval_default: false
     review_focus:

@@ -31,7 +31,6 @@ The post-render self-review (final_review) is identical across runtimes — same
 | Tools | `audio_probe` | Music duration check |
 | Cost tracker | `tools/cost_tracker.py` — `CostTracker.for_project(project_id)` | Reopens the same `projects/<project_id>/artifacts/cost_log.json` the proposal and asset directors already wrote to |
 | Playbook | Active style playbook | Render consistency |
-| Reference | `remotion-composer/public/demo-props/mori-no-seishin.json` | Composition JSON format reference |
 | Reference | `skills/core/remotion.md` | Remotion patterns, anime_scene type, critical constraints |
 
 ## Process
@@ -103,8 +102,6 @@ For `anime_scene` compositions, build a JSON file at `remotion-composer/public/d
 | `vignette` | boolean | Cinematic vignette overlay | No (default: true) |
 | `lightingFrom` | string | Starting gradient color (`rgba(...)` or `transparent`) | No |
 | `lightingTo` | string | Ending gradient color | No |
-
-**References:** See `mori-no-seishin.json` (Ghibli forest) and `deep-ocean.json` (underwater bioluminescence) for complete working examples.
 
 ### 3. Source Music and Find Optimal Offset
 

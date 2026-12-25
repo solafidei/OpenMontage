@@ -33,7 +33,8 @@
     },
     "cost_snapshot": {
       "type": "object",
-      "description": "Ledger-derived snapshot from CostTracker.cost_snapshot() — the canonical keys only.",
+      "description": "Spend meter for the Backlot board. Use CostTracker.cost_snapshot() rather than hand-writing it; the board reads total_spent_usd and budget_remaining_usd by name.",
+      "required": ["total_spent_usd"],
       "properties": {
         "total_spent_usd": { "type": "number" },
         "total_reserved_usd": { "type": "number" },

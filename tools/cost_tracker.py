@@ -69,7 +69,7 @@ class CostLogUnreadableError(Exception):
     pass
 
 
-class EntryAlreadyTerminalError(Exception):
+class EntryAlreadyTerminalError(ValueError):
     """A mutator would overwrite an entry that already reached a terminal state.
 
     Terminal-vs-terminal writes cannot be resolved by ``_pick_entry`` — every
@@ -268,6 +268,8 @@ class CostTracker:
         with self._locked():
             entry = self._find(entry_id)
             self._guard_terminal(entry, "reserve", force)
+            if not force:
+                self._require_status(entry, "reserve", EntryStatus.ESTIMATED)
             estimated = entry["estimated_usd"]
 
             # Check single-action approval threshold
@@ -330,6 +332,8 @@ class CostTracker:
         with self._locked():
             entry = self._find(entry_id)
             self._guard_terminal(entry, "reconcile", force)
+            if not force:
+                self._require_status(entry, "reconcile", EntryStatus.RESERVED)
             entry["status"] = (
                 EntryStatus.COMPLETED.value if success else EntryStatus.FAILED.value
             )
@@ -367,6 +371,10 @@ class CostTracker:
               refund(id)
           - unknowable: reconcile at the estimate with success=False —
             overstating spend is the safe direction for a budget guard.
+
+        An `estimated` entry was never reserved, so nothing can have been
+        billed against it: refund(id) is its only resolution, and reconcile()
+        refuses it.
 
         Resolution is first-writer-wins. If another agent resolved the same
         orphan first, this list no longer contains it and the resolving call
@@ -891,7 +899,7 @@ class CostTracker:
             )
             return
         raise EntryAlreadyTerminalError(
-            f"Cost entry {entry.get('id')!r} is already {status} "
+            f"Cannot {action} cost entry {entry.get('id')!r}: it is already {status} "
             f"(actual_usd ${float(entry.get('actual_usd', 0.0) or 0.0):.4f}); "
             f"{action}() would overwrite a settled money record and can zero "
             "spend that was really billed. Another process or agent resolved "
@@ -1047,6 +1055,21 @@ class CostTracker:
             if entry["id"] == entry_id:
                 return entry
         raise KeyError(f"Cost entry {entry_id!r} not found")
+
+    @staticmethod
+    def _require_status(
+        entry: dict[str, Any], operation: str, expected: EntryStatus
+    ) -> None:
+        """Reject out-of-order operations on a live entry.
+
+        refund() deliberately does not call this: proposal stages refund the
+        `estimated` placeholders they seed, which were never reserved.
+        """
+        if entry["status"] != expected.value:
+            raise ValueError(
+                f"Cannot {operation} cost entry {entry['id']!r} with status "
+                f"{entry['status']!r}; expected {expected.value!r}"
+            )
 
     @staticmethod
     def _new_id() -> str:

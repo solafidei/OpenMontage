@@ -6,6 +6,7 @@ python-dotenv>=1.0
 Pillow>=10.0
 numpy>=1.24
 requests>=2.31
+certifi>=2026.10.19    # Updated trust roots after the eMudhra intermediate CA compromise
 google-auth>=2.0       # service-account auth for Google Cloud TTS and google_imagen's Vertex AI route
 google-genai>=1.0.0    # Gemini Developer API clients for Gemini image models, Lyria, Veo, and Gemini Omni
 openai>=2.44.0         # Videos API support for Sora 2
@@ -16,3 +17,6 @@ soundfile>=0.12.1      # WAV decode for the beat analyser (librosa's audio backe
 fastapi>=0.110
 uvicorn>=0.29
 watchfiles>=0.21
+
+websockets>=14.0       # Eleven v4 Turbo and realtime audio transports
+pythainlp>=5.0         # Thai word segmentation for karaoke captions

@@ -10,6 +10,7 @@ import {
   CaptionAnimation,
   CaptionOverlay,
   CaptionPreset,
+  CaptionProps,
   CaptionSafeZone,
   WordCaption,
 } from "./components/CaptionOverlay";
@@ -235,10 +236,10 @@ const OverlayContent: React.FC<{ overlay: TalkingHeadOverlay }> = ({
       />
     );
   }
-  if (overlay.type === "section_title" && overlay.text) {
+  if (overlay.type === "section_title" && (overlay.text || overlay.subtitle)) {
     return (
       <SectionTitle
-        title={overlay.text}
+        title={overlay.text ?? ""}
         subtitle={overlay.subtitle}
         accentColor={overlay.accentColor}
         position="top-left"
@@ -330,6 +331,7 @@ export interface TalkingHeadProps {
   captionAnimation?: CaptionAnimation;
   // Proportional 9:16 safe zone; overrides whatever the preset sets.
   captionSafeZone?: CaptionSafeZone;
+  captionProps?: CaptionProps; // extra CaptionOverlay props, applied last
 }
 
 export const TalkingHead: React.FC<TalkingHeadProps> = ({
@@ -346,6 +348,7 @@ export const TalkingHead: React.FC<TalkingHeadProps> = ({
   captionPreset = "default",
   captionAnimation,
   captionSafeZone,
+  captionProps,
 }) => {
   const { fps } = useVideoConfig();
 
@@ -401,6 +404,7 @@ export const TalkingHead: React.FC<TalkingHeadProps> = ({
         {...(captionWordSeparator !== undefined ? { wordSeparator: captionWordSeparator } : {})}
         {...(captionAnimation ? { animation: captionAnimation } : {})}
         {...(captionSafeZone ? { safeZone: captionSafeZone } : {})}
+        {...captionProps}
       />
     </AbsoluteFill>
   );

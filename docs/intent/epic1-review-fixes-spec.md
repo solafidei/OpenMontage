@@ -100,7 +100,7 @@ this file, so sibling specs' line anchors are re-read off the final tree after A
 
 ---
 
-## A1. Legacy cost_snapshot tolerance missing from `_enforce_stage_prerequisites` (`lib/checkpoint.py:376`, MAJOR ×2 — python-correctness + schema-contract)
+## A1. Legacy cost_snapshot tolerance missing from `_enforce_stage_prerequisites` (`lib/checkpoint.py:396`, MAJOR ×2 — python-correctness + schema-contract)
 
 The branch defined the read-side tolerance twice (read_checkpoint:625-638,
 get_latest_checkpoint:660-673) and forgot the third validator of already-written

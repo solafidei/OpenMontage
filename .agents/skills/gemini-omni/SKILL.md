@@ -1,7 +1,7 @@
 ---
 name: gemini-omni
 description: |
-  Generate and conversationally edit short videos with Google Gemini Omni Flash (`gemini-omni-1.1-flash`; the original preview id `gemini-omni-flash-preview` shuts down 2026-09-30). Use when: (1) iterating on a clip with natural-language edits instead of regenerating ("make the phone invisible, keep everything else the same"), (2) generating 3-10s clips at 360p-4K (720p default; the model's `extend` task reaches 40s, but `gemini_omni_video` does not expose it yet) with synthesized audio, rendered on-screen text, or timecoded beats, (3) binding reference images to roles with <FIRST_FRAME>/<LAST_FRAME>/<IMAGE_REF_N> prompt tags, (4) editing an existing uploaded video. Accessed via the `gemini_omni_video` tool using the project's GEMINI_API_KEY/GOOGLE_API_KEY — the same key as `google_imagen` (Gemini image models; Imagen 4 shut down 2026-08-17) and Google TTS.
+  Generate and conversationally edit short videos with stable Google Gemini Omni Flash (`gemini-omni-1.1-flash`). Use when: (1) iterating on a clip with natural-language edits instead of regenerating ("make the phone invisible, keep everything else the same"), (2) generating 3-10s 720p clips with synthesized audio, rendered on-screen text, or timecoded beats, (3) binding reference images to roles with <FIRST_FRAME>/<IMAGE_REF_N> prompt tags, (4) editing an existing uploaded video. Accessed via the `gemini_omni_video` tool using the project's GEMINI_API_KEY/GOOGLE_API_KEY — the same key as `google_imagen` and Google TTS.
 allowed-tools: Bash, Read, Write
 metadata:
   openclaw:
@@ -13,9 +13,9 @@ metadata:
 
 # Gemini Omni Flash (Google DeepMind)
 
-Gemini Omni is Google DeepMind's video generation **and editing** model family, announced at I/O 2026. The current model, **Gemini Omni Flash** (`gemini-omni-1.1-flash`, stable since 2026-08-27), generates 3-10 second clips at 24fps in 360p, 720p (default), 1080p or 4K (1080p/4K are upscaled) with synthesized audio via the Gemini **Interactions API** (`video_config` tasks: text_to_video, image_to_video, reference_to_video, edit, extend; extension adds 3-10 s per step up to 40 s total). The original `gemini-omni-flash-preview` (developer access June 30, 2026) is deprecated and **shuts down 2026-09-30** — do not pin it. Its differentiator in the OpenMontage fleet is **stateful conversational editing**: each generation returns an `interaction_id`, and a follow-up call with `previous_interaction_id` edits that video in place — no other wrapped provider can refine a clip without regenerating it.
+Gemini Omni is Google DeepMind's video generation **and editing** model family. The OpenMontage direct adapter uses the generally available **Gemini Omni 1.1 Flash** model (`gemini-omni-1.1-flash`) through the Gemini **Interactions API**. Its implemented baseline generates 3–10 second clips at 720p/24fps with synthesized audio. Its differentiator in the OpenMontage fleet is **stateful conversational editing**: each stored generation returns an `interaction_id`, and a follow-up call with `previous_interaction_id` edits that video in place — no other wrapped provider can refine a clip without regenerating it.
 
-OpenMontage wraps it as `gemini_omni_video` (native Gemini API, no gateway). It shares `GOOGLE_API_KEY`/`GEMINI_API_KEY` with `google_imagen` and `google_tts` — one key, three capabilities. Paid tier only: $1.50/1M input tokens and $17.50/1M video output tokens; Google publishes only the 720p rate (5,792 output tokens per second of 720p video ≈ $0.10/s). 360p, 1080p and 4K bill by their own token counts, which Google's pricing page does not list — the only published per-resolution ladder is fal's for the same model ($0.03 / $0.10 / $0.15 / $0.30 per second at 360p / 720p / 1080p / 4K), so treat non-720p Google costs as unquoted.
+OpenMontage wraps it as `gemini_omni_video` (native Gemini API, no gateway). It shares `GOOGLE_API_KEY`/`GEMINI_API_KEY` with `google_imagen` and `google_tts` — one key, three capabilities. Paid tier only: ~$0.10 per second of output video (exactly 5,792 output tokens/sec at $17.50/1M, before input and any text/thought output).
 
 Other documented routes are available when the direct Google key is not the
 chosen provider:
@@ -24,7 +24,7 @@ chosen provider:
 |-------|------------------|----------------------|
 | fal.ai | `gemini_omni_fal` | T2V, I2V, reference video, and edit endpoints; no Google interaction ID is returned. The tool calls **Gemini Omni Flash 1.1**'s `google/gemini-omni-flash/v1.1/{text-to-video,image-to-video,reference-to-video,edit}` endpoints (published 2026-08-27), billed per second of output by resolution — $0.03 / $0.10 / $0.15 / $0.30 at 360p / 720p / 1080p / 4k — and carries `reference_video_urls` (up to 3 clips, ≤3s each) on the reference-to-video endpoint. The legacy unversioned `google/gemini-omni-flash/*` endpoints (token-billed, ≈$0.125-0.13/s at 720p) back the preview model that retires 2026-09-30 and are no longer used here |
 | Runway | `runway_video`, `model: "gemini_omni_flash"` | T2V/I2V/V2V; video edits accept up to five image references |
-| ComfyUI Partner Node | `comfyui_video`, `model_family: "gemini_omni_flash"` | Hosted paid node; requires network, Comfy login, and credits |
+| ComfyUI Partner Node | Not a stable 1.1 fallback in this adapter | The existing `GeminiVideoOmni` mapping targets the legacy preview node; migrate it separately to `GeminiVideoOmniV2` before claiming Omni 1.1 support |
 
 Use the direct `gemini_omni_video` route for stateful conversational editing.
 Gateway routes return ordinary provider tasks and cannot preserve Google's
@@ -42,6 +42,12 @@ by feeding each output video URL into the next edit call.
 | Timecode-scheduled multi-beat clips from one prompt | Non-English narration (English only fully supported) |
 
 Route through `video_selector` for generation operations. **Editing (`edit_video`) is a direct-tool operation** — call `gemini_omni_video` from the registry, because the multi-turn interaction state lives outside the selector's model.
+
+## Billing and duration hints
+
+- `duration` is only a planning/prompt hint for the caller. The adapter does not send it to Google; express timing in the prompt or timecodes, and let the model choose the actual length. It does not cap billing.
+- `ToolResult.cost_usd` uses valid response `usage` when available: input tokens are $1.50/1M for every modality, output text is $9.00/1M, and output video is $17.50/1M. Unknown/unclassified output and separately reported thought tokens use the higher $17.50/1M rate so the result cannot underreport.
+- Without valid usage, the fallback assumes the maximum 10-second output: `10 × 5,792 × $17.50/1M = $1.0136`, plus a conservative upper estimate for prompt and available media input tokens. A short `duration` hint never reduces this fallback.
 
 ## Generation prompting
 
@@ -109,13 +115,15 @@ Other working edit prompts: "Make this video anime" / "Put a fashionable hat on 
 
 **Gotcha — `store`:** editing via `previous_interaction_id` only works if the *prior* call kept the interaction server-side (`store` defaults to true in `gemini_omni_video`). Set `store=false` only for one-shot generations you will never edit.
 
+**Download recovery:** after an accepted paid generation, a Files API poll or download can still fail. In that case the tool returns `output_uri`, the usage-based charged cost when valid usage was returned (otherwise the conservative fallback), and a `resume_download` payload. Pass that payload back to `gemini_omni_video` to retry only the existing file's GET/poll flow; it must not submit another paid generation.
+
 **Editing uploaded videos:** pass `input_video_path` instead of `previous_interaction_id`; the tool uploads it via the Files API. Unavailable in the EEA, Switzerland, and the UK (editing *generated* videos works everywhere).
 
-## Hard limitations (`gemini-omni-1.1-flash`, stable since 2026-08-27)
+## Current adapter limitations (stable model)
 
 - Output: 3-10s per generation (extendable in 3-10s steps to 40s total), 360p / 720p (default) / 1080p / 4K (1080p and 4K are upscaled), 24fps, MP4 with audio, delivered inline as base64 by default (videos under 4MB) or via `delivery="uri"` for larger payloads; aspect ratio `16:9` or `9:16`. All output carries an invisible SynthID watermark.
 - No seed, negative prompt, temperature, top_p, or system instructions.
-- No voice editing. The model's `extend` task (3-10s per step, 40s total) exists but only appends to the end of a clip, and `<FIRST_FRAME>`/`<LAST_FRAME>` (which must be used together) pin the opening/closing frames — there is no Veo-style 20-step extension. `gemini_omni_video` exposes no `extend` operation yet (enum: text_to_video, image_to_video, reference_to_video, edit_video).
+- The stable Google model supports video extension, first/last-frame interpolation, and additional resolutions, but this OpenMontage adapter has not implemented those controls. Do not advertise them as working direct-tool features. No voice editing.
 - Audio reference inputs unsupported. The model accepts up to three reference videos of ≤3s each (`<VIDEO_REF_N>`, likenesses only, their audio ignored); `gemini_omni_video` takes images only and does not carry them, but `gemini_omni_fal` does via its `reference_video_urls` input on the v1.1 `reference-to-video` endpoint. Input videos for edit/extend must be ≤10s when uploaded.
 - Referencing or reasoning across multiple videos is unsupported; multi-video prompting may degrade output.
 - English fully supported; other languages untested.

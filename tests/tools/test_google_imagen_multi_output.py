@@ -52,6 +52,8 @@ def imagen_tool(monkeypatch):
     fake = types.ModuleType("requests")
 
     def _post(url, headers=None, json=None, timeout=None):
+        assert "aiplatform.googleapis.com" in url
+        assert "x-goog-api-key" not in headers
         return _FakeResponse(json["parameters"]["sampleCount"])
 
     fake.post = _post
@@ -59,6 +61,13 @@ def imagen_tool(monkeypatch):
     monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
     from tools.graphics.google_imagen import GoogleImagen
 
+    monkeypatch.setattr(
+        "tools.graphics.google_imagen.service_account_configured", lambda: True
+    )
+    monkeypatch.setattr(
+        "tools.graphics.google_imagen.get_access_token",
+        lambda: ("vertex-token", "project"),
+    )
     return GoogleImagen()
 
 
@@ -86,6 +95,7 @@ def test_all_requested_images_are_written(imagen_tool, tmp_path):
 def test_artifacts_match_billed_image_count(imagen_tool, tmp_path):
     # What the user pays for must equal what they receive.
     inputs = {
+        "model": "imagen-4.0-generate-001",
         "prompt": "p",
         "model": "imagen-4.0-generate-001",
         "number_of_images": 3,
