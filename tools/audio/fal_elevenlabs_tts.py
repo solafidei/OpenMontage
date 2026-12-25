@@ -325,8 +325,9 @@ class FalElevenLabsTTS(BaseTool):
             "output_format": output_format,
             "timestamps": payload["timestamps"],
             "stability": stability,
-            "similarity_boost": similarity_boost,
-            "speed": speed if model_name != "eleven-v4" else None,
+            # What was sent: eleven-v3 takes neither, eleven-v4 takes no speed.
+            "similarity_boost": payload.get("similarity_boost"),
+            "speed": payload.get("speed"),
             "estimated_cost": self.estimate_cost(inputs)
             if model_name != "eleven-v4"
             else None,

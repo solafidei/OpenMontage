@@ -121,7 +121,7 @@ Other working edit prompts: "Make this video anime" / "Put a fashionable hat on 
 
 ## Current adapter limitations (stable model)
 
-- Output: 3-10s per generation (extendable in 3-10s steps to 40s total), 360p / 720p (default) / 1080p / 4K (1080p and 4K are upscaled), 24fps, MP4 with audio, delivered inline as base64 by default (videos under 4MB) or via `delivery="uri"` for larger payloads; aspect ratio `16:9` or `9:16`. All output carries an invisible SynthID watermark.
+- Output: 3-10s per generation, 720p only through `gemini_omni_video` (any other `resolution` is rejected; use `gemini_omni_fal` for 360p / 1080p / 4K), 24fps, MP4 with audio, delivered inline as base64 by default (videos under 4MB) or via `delivery="uri"` for larger payloads; aspect ratio `16:9` or `9:16`. All output carries an invisible SynthID watermark.
 - No seed, negative prompt, temperature, top_p, or system instructions.
 - The stable Google model supports video extension, first/last-frame interpolation, and additional resolutions, but this OpenMontage adapter has not implemented those controls. Do not advertise them as working direct-tool features. No voice editing.
 - Audio reference inputs unsupported. The model accepts up to three reference videos of ≤3s each (`<VIDEO_REF_N>`, likenesses only, their audio ignored); `gemini_omni_video` takes images only and does not carry them, but `gemini_omni_fal` does via its `reference_video_urls` input on the v1.1 `reference-to-video` endpoint. Input videos for edit/extend must be ≤10s when uploaded.

@@ -111,7 +111,7 @@ All three render engines report live: `video_compose.get_info()["render_engines"
   (`tools/cost_tracker.py:291-300` — budget check at `:291`, the `BudgetMode.WARN` annotation at
   `:298-300`) rather than stopping it.
 - **D2 — a mistyped provider pin estimated $0.00 (fixed).** Verified at the time: `["kling"] →
-  $0.63`, `["gemini_omni"] → $0.50`, but `["fal"] → $0.00` and `["typo_provider"] → $0.00` via the
+  $0.63`, `["gemini_omni"] → $0.50` (now $1.01: the adapter quotes the 10 s ceiling), but `["fal"] → $0.00` and `["typo_provider"] → $0.00` via the
   no-candidate branch. (That `["kling"]` figure is a **bare** provider pin, which passes no
   `generate_audio` and so is quoted audio-on; the shipped cutaway pin sends `generate_audio: false`
   and quotes $0.42 — §4, §5.2.) A $0.00
